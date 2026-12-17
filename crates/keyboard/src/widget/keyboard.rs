@@ -178,10 +178,10 @@ impl Keyboard {
     }
 
     /// The height the keyboard takes now: the shown view, and the bars
-    /// that show; compact, the bars and the container's padding only.
-    pub(crate) fn shown_height(&self, style: &KeyboardStyle) -> f32 {
+    /// that show; compact, the bars alone.
+    pub(crate) fn shown_height(&self) -> f32 {
         if self.compact {
-            2.0 * style.padding + self.bars_height()
+            self.bars_height()
         } else {
             self.views[self.current_view].height + self.bars_height()
         }
@@ -194,8 +194,14 @@ impl Keyboard {
 
     /// The container's padding: [`container_padding`], with the shown
     /// bars' height added on top.
+    /// Compact, only the bars' room: no keys to pad around, so nothing
+    /// shows under the bar but the surface's bottom gap.
     pub(crate) fn padding(&self, style: &KeyboardStyle) -> Insets<Val> {
-        container_padding(style, self.bars_height())
+        if self.compact {
+            Insets::new(px(self.bars_height()), px(0.0), px(0.0), px(0.0))
+        } else {
+            container_padding(style, self.bars_height())
+        }
     }
 
     /// What should show over the view now: the search while one is typed,
@@ -826,16 +832,17 @@ mod tests {
         // A field with suggestions: the bar shows, and is all there is.
         im_active(&mut app, kb, true);
         assert!(app.resource::<KeyboardVisibility>().bar);
-        let style = app.resource::<KeyboardGeometry>().style();
         let me = app.widget::<Keyboard>(kb).unwrap();
         assert_eq!(me.top, TopBar::Suggestions);
-        assert_eq!(me.shown_height(&style), 2.0 * style.padding + me.bar_height);
+        assert_eq!(me.shown_height(), me.bar_height, "no padding");
         let surface = *app.resource::<crate::widget::surface::KeyboardSurface>();
         assert_eq!(
             surface.height - surface.headroom - surface.bottom_gap,
-            me.shown_height(&style),
+            me.shown_height(),
             "the surface follows the bar"
         );
+        let laid_out = app.component::<ComputedLayout>(kb).unwrap().rect.height();
+        assert_eq!(laid_out, me.bar_height, "no padding or gaps under the bar");
 
         // A field without: the bar goes, and a compact keyboard with it.
         im_active(&mut app, kb, false);

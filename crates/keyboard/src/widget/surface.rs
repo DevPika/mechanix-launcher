@@ -93,8 +93,7 @@ pub(crate) fn ensure_input_region(app: &mut App, _: &PostTick) {
 /// follow the keyboard's new height. While the surface is mapped (keyboard
 /// shown, keys at home) both are re-sent at once.
 pub(crate) fn view_shown(ctx: &mut Context<'_, Keyboard>) {
-    let style = ctx.resource::<KeyboardGeometry>().style();
-    let height = ctx.me().shown_height(&style);
+    let height = ctx.me().shown_height();
     let surface = ctx.resource::<KeyboardSurface>().showing(height);
     *ctx.resource_mut::<KeyboardSurface>() = surface;
     // This widget is the keys node: away from the window, it is lent.
@@ -430,7 +429,7 @@ pub(crate) fn relayout(app: &mut App) {
             me.results_bar,
             me.search_bar,
             me.bar_height,
-            me.shown_height(&style),
+            me.shown_height(),
             me.top,
             me.padding(&style),
         )
