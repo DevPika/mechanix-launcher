@@ -52,6 +52,10 @@ impl Module for KeyboardModule {
             .add_module(InputMethodModule);
         app.system(on_text_input_focused);
         spawn_ui(app, self.bottom_gap);
+        // The physical keyboards attached, if the compositor lists them:
+        // without the global, none ever is, and the keyboard works as it
+        // did before.
+        crate::osk_mode::install(app);
         // The output's width, which the keyboard spans and scales to.
         app.system(on_resized);
     }
@@ -92,6 +96,8 @@ pub fn spawn_ui(app: &mut App, bottom_gap: f32) {
     // Keyboard surface visibility — starts hidden; IM2 `activate`, a
     // corner swipe and a downward flick flip it through `KeyboardVisibilityExt`.
     crate::visibility::install(app);
+    // The configured mode, no keyboard attached until the compositor says.
+    app.insert_resource(crate::osk_mode::OskModeState::default());
 
     let fonts = Fonts::load(&mut app.resource_mut::<Atlas>());
     let icons = Icons::load(
