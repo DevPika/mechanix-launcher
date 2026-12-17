@@ -13,8 +13,9 @@
 //!   while the field gets suggestions, so not for passwords, numbers, ...)
 //!   or [`AttachedOsk::Hidden`] (nothing).
 //!
-//! The user's gestures override [`OSK_MODE`] until a physical keyboard is
-//! next attached or detached, when it applies again: showing the keyboard
+//! The user's gestures override [`OSK_MODE`] until any input device is next
+//! attached or detached (not just the first keyboard or the last: a
+//! receiver or a second keyboard counts too), when it applies again: showing the keyboard
 //! by hand (the nav's corner swipe) forces it on, and flicking it away while
 //! a physical keyboard is attached forces it off. With none attached, a
 //! flick only hides it until the field is tapped again, as it always has.
@@ -120,15 +121,12 @@ impl OskModeState {
         }
     }
 
-    /// Whether a physical keyboard is attached now. A change drops the
-    /// user's override; returns whether it changed.
-    pub(crate) fn set_attached(&mut self, attached: bool) -> bool {
-        if self.attached == attached {
-            return false;
-        }
+    /// A device was attached or detached: whether a keyboard is attached
+    /// now, and the user's override dropped, whether or not a keyboard
+    /// stays attached.
+    pub(crate) fn devices_changed(&mut self, attached: bool) {
         self.attached = attached;
         self.user = None;
-        true
     }
 }
 
@@ -142,17 +140,20 @@ pub(crate) fn field_presentation(app: &App) -> Option<Presentation> {
     }
 }
 
-/// Follow the compositor's list: a keyboard attached or detached drops the
+/// Follow the compositor's list: a device attached or detached drops the
 /// user's override and, with a field focused, re-applies the mode to it.
+/// The signal comes only for a real change, and once when the initial list
+/// is complete, before any gesture can have set an override.
 fn on_input_devices_changed(app: &mut App, _: &InputDevicesChanged) {
     let attached = {
         let devices = app.resource::<InputDevices>();
         devices.is_synced() && devices.has_keyboard()
     };
-    if !app.resource_mut::<OskModeState>().set_attached(attached) {
-        return;
-    }
-    tracing::info!(attached, "physical keyboard");
+    app.resource_mut::<OskModeState>().devices_changed(attached);
+    tracing::info!(
+        attached,
+        "input devices changed; osk mode back to the configured one"
+    );
     let active =
         app.has_resource::<InputMethodState>() && app.resource::<InputMethodState>().current.active;
     if active {
@@ -178,8 +179,8 @@ mod tests {
         OskModeState {
             configured,
             attached_osk,
-            user: None,
             attached,
+            ..Default::default()
         }
     }
 
@@ -208,17 +209,25 @@ mod tests {
     #[test]
     fn gestures_override_until_the_next_attach_or_detach() {
         let mut s = state(Auto, AttachedOsk::SuggestionsBar, false);
-        assert!(s.set_attached(true));
+        s.devices_changed(true);
         assert_eq!(s.field_presentation(), Some(Compact));
         s.user_shown();
         assert_eq!(s.field_presentation(), Some(Full));
         s.user_hid();
         assert_eq!(s.field_presentation(), None);
-        assert!(!s.set_attached(true), "no change");
-        assert_eq!(s.mode(), ForceDisabled, "kept");
-        assert!(s.set_attached(false));
+        s.devices_changed(false);
         assert_eq!(s.mode(), Auto, "dropped");
         assert_eq!(s.field_presentation(), Some(Full));
+    }
+
+    #[test]
+    fn any_device_change_drops_the_override_while_a_keyboard_stays() {
+        // A receiver listed as a keyboard stays attached throughout.
+        let mut s = state(Auto, AttachedOsk::SuggestionsBar, true);
+        s.user_shown();
+        s.devices_changed(true);
+        assert_eq!(s.mode(), Auto);
+        assert_eq!(s.field_presentation(), Some(Compact));
     }
 
     #[test]

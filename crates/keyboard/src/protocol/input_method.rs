@@ -369,8 +369,8 @@ mod tests {
             OskModeState {
                 configured: OskMode::Auto,
                 attached_osk: AttachedOsk::SuggestionsBar,
-                user: None,
                 attached: true,
+                ..Default::default()
             },
         );
         send(&mut app, &[activate, done]);
